@@ -1,3 +1,5 @@
+importScripts("routing.js");
+
 const HOST_NAME = "com.amnezia.browser_vpn";
 const PROXY_PORT = 1080;
 const STATE_KEY = "vpnState";
@@ -13,7 +15,8 @@ function invokeHost(command, config = "") {
   });
 }
 
-function proxyValue(port) {
+function proxyValue(port, routing) {
+  if (routing.mode === "selected") return selectiveProxy(port, routing.sites);
   return {
     mode: "fixed_servers",
     rules: {
@@ -84,20 +87,45 @@ function clearWebRTCPolicy() {
 }
 
 async function restorePreviousProxy(state) {
-  if (state?.previousProxy?.value && state.previousProxy.levelOfControl === "controllable_by_this_extension") {
+  if (state?.previousProxy?.value && state.previousProxy.levelOfControl === "controlled_by_this_extension") {
     await setProxy(state.previousProxy.value);
   } else {
     await clearProxy();
   }
-  if (state?.previousWebRTC?.value && state.previousWebRTC.levelOfControl === "controllable_by_this_extension") {
+  if (state?.previousWebRTC?.value && state.previousWebRTC.levelOfControl === "controlled_by_this_extension") {
     await setWebRTCPolicy(state.previousWebRTC.value);
   } else {
     await clearWebRTCPolicy();
   }
 }
 
+async function saveRouting(input) {
+  const routing = normalizeRouting(input);
+  const stored = await chrome.storage.local.get([STATE_KEY, ROUTING_KEY]);
+  const state = stored[STATE_KEY];
+  if (!state?.active || state.tunnelStopped) {
+    await chrome.storage.local.set({ [ROUTING_KEY]: routing });
+    return routing;
+  }
+  const current = await getProxySettings();
+  if (current.levelOfControl !== "controlled_by_this_extension") {
+    throw new Error("Браузер передал управление прокси другой настройке или расширению.");
+  }
+  await setProxy(proxyValue(state.proxyPort, routing));
+  try {
+    await chrome.storage.local.set({ [ROUTING_KEY]: routing });
+  } catch (error) {
+    await setProxy(current.value);
+    throw error;
+  }
+  return routing;
+}
+
 async function connect(profile) {
   if (!profile?.config || !profile.id) throw new Error("Сначала выберите сохранённый конфиг.");
+  const stored = await chrome.storage.local.get([STATE_KEY, ROUTING_KEY]);
+  if (stored[STATE_KEY]?.active) throw new Error("Сначала отключите текущий VPN.");
+  const routing = normalizeRouting(stored[ROUTING_KEY] || DEFAULT_ROUTING);
   const current = await getProxySettings();
   if (current.levelOfControl !== "controlled_by_this_extension" && current.levelOfControl !== "controllable_by_this_extension") {
     throw new Error("Настройки прокси Chromium контролируются другим расширением или политикой.");
@@ -107,28 +135,27 @@ async function connect(profile) {
     throw new Error("Настройка WebRTC контролируется политикой или другим расширением, поэтому нельзя исключить прямой UDP-трафик браузера.");
   }
 
-  const oldState = await chrome.storage.local.get(STATE_KEY);
-  let previousProxy = oldState[STATE_KEY]?.previousProxy;
-  let previousWebRTC = oldState[STATE_KEY]?.previousWebRTC;
-  if (!oldState[STATE_KEY]?.active) { previousProxy = current; previousWebRTC = currentWebRTC; }
   const response = await invokeHost("start", profile.config);
   // Компонент выбирает свободный порт: 1080 часто занят другим SOCKS-клиентом.
   const proxyPort = Number.isInteger(response?.port) ? response.port : PROXY_PORT;
+  const state = {
+    active: true, profileId: profile.id, profileName: profile.name, proxyPort,
+    previousProxy: current, previousWebRTC: currentWebRTC, startedAt: new Date().toISOString()
+  };
   try {
-    await setProxy(proxyValue(proxyPort));
+    await setProxy(proxyValue(proxyPort, routing));
     await setWebRTCPolicy("disable_non_proxied_udp");
+    await chrome.storage.local.set({ [STATE_KEY]: state });
   } catch (error) {
     const stopped = await invokeHost("stop").then(() => true).catch(() => false);
-    const pendingState = { active: true, profileId: profile.id, profileName: profile.name, proxyPort, previousProxy, previousWebRTC, tunnelStopped: stopped };
     try {
-      await restorePreviousProxy(pendingState);
+      if (!stopped) throw error;
+      await restorePreviousProxy(state);
     } catch {
-      await chrome.storage.local.set({ [STATE_KEY]: pendingState });
+      await chrome.storage.local.set({ [STATE_KEY]: { ...state, tunnelStopped: stopped } });
     }
     throw error;
   }
-  const state = { active: true, profileId: profile.id, profileName: profile.name, proxyPort, previousProxy, previousWebRTC, startedAt: new Date().toISOString() };
-  await chrome.storage.local.set({ [STATE_KEY]: state });
   return { active: true, message: response.message };
 }
 
@@ -163,23 +190,37 @@ async function syncStatus() {
     await chrome.storage.local.set({ [STATE_KEY]: { active: false } });
     return { active: false, message: "Локальный туннель остановлен." };
   }
-  try {
-    const response = await invokeHost("status");
-    if (response.running) return { active: true, profileName: state.profileName };
-  } catch { /* The helper may not be installed or its process may have exited. */ }
-  await restorePreviousProxy(state).catch(() => {});
+  const response = await invokeHost("status").catch(() => null);
+  if (!response) {
+    return { active: true, profileId: state.profileId, profileName: state.profileName, warning: "Не удалось проверить локальный компонент." };
+  }
+  if (response.running) {
+    const proxy = await getProxySettings();
+    const warning = proxy.levelOfControl === "controlled_by_this_extension" ? "" :
+      "Прокси контролируется другой настройкой или расширением.";
+    return { active: true, profileId: state.profileId, profileName: state.profileName, warning };
+  }
+  await restorePreviousProxy(state);
   await chrome.storage.local.set({ [STATE_KEY]: { active: false } });
   return { active: false, message: "Локальный VPN-компонент остановлен." };
 }
 
+let operation = Promise.resolve();
+function enqueue(task) {
+  const result = operation.then(task);
+  operation = result.catch(() => {});
+  return result;
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  (async () => {
+  enqueue(async () => {
     if (message?.type === "vpn:connect") return connect(message.profile);
     if (message?.type === "vpn:disconnect") return disconnect();
     if (message?.type === "vpn:status") return syncStatus();
+    if (message?.type === "vpn:routing") return { routing: await saveRouting(message.routing) };
     throw new Error("Неизвестная команда.");
-  })().then(sendResponse).catch((error) => sendResponse({ error: error.message || String(error) }));
+  }).then(sendResponse).catch((error) => sendResponse({ error: error.message || String(error) }));
   return true;
 });
 
-chrome.runtime.onStartup.addListener(() => { syncStatus(); });
+chrome.runtime.onStartup.addListener(() => { enqueue(syncStatus); });

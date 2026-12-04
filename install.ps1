@@ -41,7 +41,8 @@ param(
     [switch]$Offline,
     [switch]$SkipBrowser,
     [switch]$AutoLoadExtension,
-    [string]$Goproxy = ''
+    [string]$Goproxy = '',
+    [switch]$BundledHost
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,6 +71,29 @@ try {
     }
     Write-InstallOk ('Windows 10/11, архитектура: ' + $arch)
 
+    if ($BundledHost) {
+        Write-InstallStep -Number 2 -Total $totalSteps -Text 'Проверка локального пакета'
+        $bundledExe = Join-Path $nativeDir "prebuilt\$arch\$script:HostExeName"
+        if (-not (Test-Path -LiteralPath $bundledExe -PathType Leaf)) {
+            throw "В пакете нет компонента для $arch."
+        }
+        Write-InstallStep -Number 3 -Total $totalSteps -Text 'Проверка запуска компонента'
+        $versionOutput = & $bundledExe --version
+        if ($LASTEXITCODE -ne 0 -or $versionOutput -notmatch 'amnezia-browser-vpn-host') {
+            throw 'Встроенный компонент не проходит проверку запуска.'
+        }
+        Write-InstallStep -Number 4 -Total $totalSteps -Text 'Установка локального компонента'
+        $hostPath = Join-Path $nativeDir $script:HostExeName
+        if (Test-Path -LiteralPath $hostPath -PathType Leaf) {
+            if ((Get-FileHash -LiteralPath $hostPath).Hash -ne (Get-FileHash -LiteralPath $bundledExe).Hash) {
+                Stop-RunningHost | Out-Null
+                Copy-Item -LiteralPath $bundledExe -Destination $hostPath -Force
+            }
+        } else {
+            Copy-Item -LiteralPath $bundledExe -Destination $hostPath
+        }
+        $buildResult = [pscustomobject]@{ Path = $hostPath }
+    } else {
     # ------------------------------------------------------------------ 2. Сеть
     Write-InstallStep -Number 2 -Total $totalSteps -Text 'Проверка доступа в интернет'
     if ($Offline) {
@@ -113,6 +137,7 @@ try {
     $buildResult = & (Join-Path $nativeDir 'build.ps1') @buildArgs
     $buildResult = $buildResult | Where-Object { $_ -and $_.Path } | Select-Object -Last 1
     if (-not $buildResult) { throw 'Сборка не вернула путь к собранному файлу.' }
+    }
 
     # -------------------------------------------------------------- 5. Регистрация
     Write-InstallStep -Number 5 -Total $totalSteps -Text 'Регистрация Native Messaging'

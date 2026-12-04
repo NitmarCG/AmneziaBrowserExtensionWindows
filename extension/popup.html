@@ -1,49 +1,131 @@
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Amnezia Browser VPN</title>
-    <link rel="stylesheet" href="popup.css">
-  </head>
-  <body>
-    <main>
-      <header>
-        <div class="brand-mark" aria-hidden="true">A</div>
-        <div><h1>Amnezia Browser VPN</h1><p>Локальное управление конфигами</p></div>
-      </header>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amnezia Browser VPN</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="routing.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <svg class="sr-only" aria-hidden="true"><symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9m-5.8-7a8.6 8.6 0 1 0 11.6 0"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-7 9 7v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 16v-6a4 4 0 0 1 4-4h6m-6 12h4a4 4 0 0 0 4-4v-3"/></symbol>
+    <symbol id="i-profile" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8m-8 4h5"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5m0 4h.01"/></symbol></svg>
+  <header class="topbar">
+    <img id="brand-mark" src="amnezia-logo.png" alt="" width="34" height="34">
+    <button id="back" class="icon-button" aria-label="Назад" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <div><h1 id="page-title" tabindex="-1">Amnezia</h1><p id="brand-subtitle">Browser VPN</p></div>
+  </header>
 
-      <section class="connection-card" aria-live="polite">
-        <span id="status-dot" class="status-dot"></span>
-        <div><strong id="connection-title">Туннель не подключён</strong><p id="connection-subtitle">Выберите профиль и нажмите «Подключить»</p></div>
-      </section>
-
-      <section>
-        <div class="section-heading"><h2>Мои конфиги</h2><span id="profile-count" class="count">0</span></div>
-        <label class="field-label" for="profiles">Выберите профиль</label>
-        <div class="profile-row">
-          <select id="profiles" aria-label="Сохранённые конфиги" disabled><option value="">Нет сохранённых конфигов</option></select>
-          <button id="delete-profile" class="icon-button" title="Удалить выбранный конфиг" aria-label="Удалить выбранный конфиг" disabled>×</button>
+  <main>
+    <section id="home-panel" class="panel home">
+      <div id="connection" class="connection" data-state="checking">
+        <button id="connect" class="power" type="button" aria-label="Подключить VPN" disabled>
+          <svg class="icon" aria-hidden="true"><use id="power-icon" href="#i-power"/></svg><span class="spinner" aria-hidden="true"></span>
+        </button>
+        <div class="state" aria-live="polite">
+          <h2 id="connection-title">Проверяем подключение…</h2>
+          <p id="connection-subtitle"></p>
         </div>
-        <p id="profile-details" class="details">Добавьте конфиг AmneziaWG в формате .conf.</p>
-        <button id="connect" class="primary-button connect-button" disabled>Подключить</button>
-      </section>
+      </div>
+      <button id="empty-import" class="primary" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Добавить профиль</button>
+      <div class="home-summary">
+        <button class="summary-row" id="home-profile" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-profile"/></svg><span><small>Профиль</small><strong id="profile-summary">Не выбран</strong></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+        </button>
+        <button class="summary-row" id="home-routing" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span><small>Через VPN</small><strong id="routing-summary">Все сайты</strong></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+        </button>
+      </div>
+    </section>
 
-      <section class="import-section">
-        <div class="section-heading"><h2>Добавить конфиг</h2></div>
-        <label class="file-button" for="config-file">Выбрать файл .conf</label>
-        <input id="config-file" type="file" accept=".conf,text/plain" hidden>
-        <div class="divider"><span>или вставьте текст</span></div>
-        <label class="field-label" for="config-text">Содержимое конфига</label>
-        <textarea id="config-text" spellcheck="false" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = …&#10;&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = …"></textarea>
-        <label class="field-label name-label" for="config-name">Название профиля</label>
-        <input id="config-name" type="text" maxlength="48" placeholder="Например, Домашний VPN">
-        <button id="save-config" class="secondary-button">Сохранить конфиг</button>
-        <p id="notice" role="status" aria-live="polite"></p>
-      </section>
+    <form id="routing-form" class="panel" hidden>
+      <fieldset id="route-fields" class="form-fields">
+        <legend class="sr-only">Режим маршрутизации</legend>
+        <div class="segmented">
+          <label><input type="radio" name="mode" value="all" checked><span>Все сайты</span></label>
+          <label><input type="radio" name="mode" value="selected"><span>Выбранные сайты</span></label>
+        </div>
+        <div id="sites-editor" class="fields" hidden>
+          <div class="label-row"><label for="site-entry">Домены</label><span id="site-count" role="status">0 / 500</span></div>
+          <div id="tag-field" class="tag-field">
+            <ul id="site-tags" aria-label="Добавленные домены"></ul>
+            <div class="tag-entry"><input id="site-entry" type="text" autocomplete="off" spellcheck="false" placeholder="example.com" aria-describedby="sites-hint routing-notice"><button id="add-site" type="button" class="icon-button" aria-label="Добавить домен"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
+          </div>
+          <p id="sites-hint" class="hint">Enter добавляет домен. Можно вставить список или URL. Поддомены включаются автоматически.</p>
+        </div>
+      </fieldset>
+      <div class="panel-footer">
+        <p id="routing-notice" class="notice" role="status"></p>
+        <button id="save-routing" class="primary status-button" type="submit" aria-disabled="true"><span class="spinner" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Сохранить</span></button>
+      </div>
+    </form>
 
-      <footer>Конфиги содержат приватный ключ и хранятся локально в профиле Chromium.</footer>
-    </main>
-    <script src="popup.js"></script>
-  </body>
+    <section id="profiles-panel" class="panel" hidden>
+      <p id="profiles-empty" class="hint">Загрузите файл .conf или вставьте конфигурацию.</p>
+      <ul id="profile-list" aria-label="Профили VPN"></ul>
+      <div class="panel-footer">
+        <p id="profile-notice" class="notice" role="status"></p>
+        <button id="open-import" class="primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Добавить профиль</button>
+      </div>
+    </section>
+
+    <form id="import-config" class="panel" hidden>
+      <fieldset id="import-fields" class="form-fields">
+        <legend class="sr-only">Способ импорта</legend>
+        <div class="segmented">
+          <label><input type="radio" name="import-mode" value="file" checked><span>Из файла</span></label>
+          <label><input type="radio" name="import-mode" value="text"><span>Вставить конфиг</span></label>
+        </div>
+        <div id="file-panel" class="fields">
+          <input id="config-file" type="file" accept=".conf,text/plain" hidden>
+          <button id="choose-file" class="drop-area" type="button" aria-describedby="import-notice"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span><strong id="file-name">Выбрать файл .conf</strong><small>или перетащите его сюда</small></span></button>
+        </div>
+        <div id="text-panel" class="fields" hidden>
+          <label for="config-text">Содержимое конфига</label>
+          <textarea id="config-text" rows="3" spellcheck="false" autocomplete="off" aria-describedby="import-notice" placeholder="[Interface]"></textarea>
+        </div>
+        <div class="fields">
+          <label for="config-name">Название профиля</label>
+          <input id="config-name" type="text" maxlength="48" autocomplete="off" placeholder="Например, Домашний VPN">
+        </div>
+      </fieldset>
+      <div class="panel-footer">
+        <p id="import-notice" class="notice" role="status"></p>
+        <button id="save-config" class="primary status-button" type="submit"><span class="spinner" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Сохранить профиль</span></button>
+      </div>
+    </form>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Разделы расширения">
+    <span class="nav-indicator" aria-hidden="true"></span>
+    <button id="open-home" type="button" data-view="home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Главная</button>
+    <button id="open-routing" type="button" data-view="routing"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg>Маршрутизация</button>
+    <button id="open-profiles" type="button" data-view="profiles"><svg class="icon" aria-hidden="true"><use href="#i-profile"/></svg>Профили</button>
+  </nav>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+    <form method="dialog">
+      <h2 id="delete-title">Удалить профиль?</h2>
+      <p id="delete-description"></p>
+      <div class="dialog-actions"><button class="secondary" value="cancel" autofocus>Отмена</button><button class="danger-fill" value="delete">Удалить</button></div>
+    </form>
+  </dialog>
+  <template id="profile-template">
+    <li class="profile-row">
+      <button class="profile-choice" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-profile"/></svg><span><strong></strong><small></small></span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+      <details class="profile-menu"><summary aria-label="Действия профиля"><svg class="icon" aria-hidden="true"><use href="#i-dots"/></svg></summary><button class="profile-delete" type="button">Удалить</button></details>
+    </li>
+  </template>
+</body>
 </html>

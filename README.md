@@ -1,5 +1,7 @@
 # Amnezia Browser VPN
 
+> Форк [DanOrLove/AmneziaBrowserExtensionWindows](https://github.com/DanOrLove/AmneziaBrowserExtensionWindows). Версия 0.5.2 добавляет маршрутизацию по доменам, новый интерфейс, распознавание форматов AmneziaWG и автономный установщик Windows. Сторонние материалы перечислены в [UI-SOURCES.md](extension/UI-SOURCES.md).
+
 Chromium extension for sending the browser's web traffic through an AmneziaWG configuration. The extension imports local `.conf` profiles and controls a Windows Native Messaging host. The host runs AmneziaWG in a userspace network stack and exposes a loopback SOCKS5 proxy; Windows system routes and other applications are not changed.
 
 ### macOS и Linux
@@ -20,6 +22,7 @@ Chromium extension for sending the browser's web traffic through an AmneziaWG co
 - Импорт конфигурации AmneziaWG/WireGuard из файла `.conf` или вставкой текста.
 - Локальное хранение нескольких профилей, выбор и удаление профиля.
 - Подключение и отключение из всплывающего окна расширения.
+- Режимы «Все сайты» и «Только выбранные». В режиме по списку через VPN идут запросы к указанным доменам и их поддоменам. Список можно менять при активном подключении. Если странице нужны ресурсы с другого домена, добавьте его отдельно.
 - Веб-трафик Chromium направляется через локальный SOCKS5 и AmneziaWG userspace-туннель.
 - Системные маршруты Windows и маршруты остальных приложений не меняются.
 - При подключении расширение блокирует WebRTC UDP, который не может пройти через SOCKS5.
@@ -28,12 +31,20 @@ Chromium extension for sending the browser's web traffic through an AmneziaWG co
 
 - Windows 10/11 (x64 или ARM64).
 - Chromium, Google Chrome, Microsoft Edge либо другой браузер на Chromium (Chromium, Brave, Vivaldi).
-- Интернет при первой установке: установщик сам скачивает Go и Go-модули (около 150 МБ). Заранее ставить Go не нужно.
+- Для установки из исходников обычно нужны интернет и около 150 МБ загрузок. Готовый EXE включает локальный компонент для x64 и ARM64.
 - Конфиг AmneziaWG в формате WireGuard INI (`[Interface]`, `[Peer]`).
 
 Установка и регистрация компонента выполняются для текущего пользователя без прав администратора. Для использования администраторами или другими Windows-учётными записями компонент нужно собрать и зарегистрировать в их профилях.
 
 ### Установка
+
+Запустите `AmneziaBrowserVPN-Setup.exe`. Он распакует расширение в `%LOCALAPPDATA%\AmneziaBrowserVPN-Extension`, зарегистрирует локальный компонент, скопирует путь к расширению и откроет страницу расширений браузера. Включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку `extension`.
+
+Если расширение уже загружено из этой папки проекта, нажмите «Обновить» на его карточке. Идентификатор расширения сохранён, поэтому профили остаются доступны в том же профиле браузера.
+
+Чтобы собрать EXE заново, выполните `pwsh -File .\installer\build.ps1`. Ключ `--extract <папка>` у готового EXE распаковывает файлы без регистрации.
+
+#### Установка из исходников
 
 1. Скачайте ZIP репозитория с GitHub и распакуйте его в постоянную локальную папку. Не удаляйте и не перемещайте папку после регистрации Native Messaging: запись Windows указывает на полный путь к собранной программе.
 2. Дважды нажмите `install.bat` — один запуск делает всё:
